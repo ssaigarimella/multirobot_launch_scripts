@@ -10,7 +10,9 @@
 #   ./record_fleet.sh stop   <run> ghost delta      # SIGINT -> metadata.yaml
 #   ./record_fleet.sh list   ghost delta
 #
-#   profile = figures (default) | diagnostic | full
+#   profile = figures (default) | diagnostic | full | dataset | mg
+#             dataset: manual-flight sensors + GPS; DATASET_INFRA=1 adds the raw infra pair
+#             mg: thunderstrike only - the MG experiment's own relay + recorder (see MG section)
 #
 # Output on each drone (picked up by ./fleet_ctl collect, or ./collect_bags.sh):
 #   experiment_logs/bags/<run>/<drone>/          rosbag2 dir, split into volumes
@@ -82,6 +84,31 @@ ros_d(){ local d="$1"; shift
 # budget with margin.
 profile_topics(){
   local prof="$1" id="$2" peers="$3" t=()
+
+  # --- dataset: manual-flight sensor dataset with GPS (2026-12-03). ---------
+  # Its own list, not a superset of figures: no maps, planner or coordination.
+  # Flight-safe bandwidth (~7 MB/s): compressed colour + depth only. The raw
+  # infra pair (~36 MB/s, cuVSLAM's input) is opt-in with DATASET_INFRA=1,
+  # because raw images cost CPU that cuVSLAM needs in flight.
+  # The PX4 topics are px4_msgs: decode them where px4_msgs matches the
+  # vehicle firmware (PX4 1.15.4), e.g. inside the drone's container.
+  if [ "$prof" = dataset ]; then
+    t+=( /tf /tf_static )
+    t+=( /camera0/color/image_raw/compressed /camera0/color/camera_info )      # 660 KB/s
+    t+=( /camera0/depth/image_rect_raw/compressedDepth /camera0/depth/camera_info )  # 5.49 MB/s
+    t+=( /camera0/infra1/camera_info /camera0/infra2/camera_info )
+    [ "${DATASET_INFRA:-0}" = 1 ] && t+=( /camera0/infra1/image_rect_raw /camera0/infra2/image_rect_raw )
+    t+=( /camera0/imu /camera0/accel/sample /camera0/gyro/sample )             # 68 KB/s each
+    t+=( /visual_slam/tracking/odometry /visual_slam/tracking/odometry_level )
+    t+=( /visual_slam/level_status /visual_slam/status )
+    t+=( /fmu/out/vehicle_gps_position )                     # Here3+ on CAN, 5 Hz raw fix
+    t+=( /fmu/out/sensor_combined )                          # PX4 IMU
+    t+=( /fmu/out/vehicle_attitude /fmu/out/vehicle_local_position /fmu/out/vehicle_odometry )
+    t+=( /fmu/out/vehicle_status /fmu/out/battery_status /fmu/out/manual_control_setpoint )
+    t+=( /fmu/out/estimator_status_flags )
+    t+=( /diagnostics /rosout )
+    printf '%s\n' "${t[@]}"; return
+  fi
 
   # --- figures: everything the paper visuals need. -------------------------
   # Deliberately biased to types stock ROS 2 Humble desktop can deserialise,
@@ -157,9 +184,10 @@ drones_from(){ local out=(); for a in "$@"; do case "$a" in
 cmd_start(){
   local run="${1:?usage: start <run> [profile] <drones...>}"; shift
   local prof=figures
-  case "${1:-}" in figures|diagnostic|full) prof="$1"; shift ;; esac
+  case "${1:-}" in figures|diagnostic|full|dataset|mg) prof="$1"; shift ;; esac
   local note="${NOTE:-}" transport="${TRANSPORT:-bench}"
   mapfile -t DR < <(drones_from "$@")
+  if [ "$prof" = mg ]; then cmd_start_mg "$run" "${DR[@]}"; return; fi
 
   if [ "$prof" = full ]; then
     echo "!! profile 'full' records raw camera: ~99 MB/s = 5.9 GB/min PER DRONE."
@@ -288,6 +316,108 @@ cmd_status(){
   done
 }
 
+# ------------------------------------------------------------------ MG experiment
+# profile 'mg' (thunderstrike only, 2026-12-03): the collaborator's recording
+# instead of ours, run exactly as his own commands run it, minus
+# start_sensors (our tab 1 already runs the camera + cuVSLAM it needs; a
+# second camera stack would fight ours for the RealSense). Order:
+#   1. his relay (scripts/thunderstrike_relay.sh) in tmux 'mg_relay': reads
+#      our stack on domain 4 (THUNDERSTRIKE_SOURCE_DOMAIN: the container has
+#      no ROS_DOMAIN_ID of its own, so his default is 0), republishes
+#      /Thunderstrike/* on his domain (73)
+#   2. his recorder (scripts/record_bag_onboard.sh) in tmux 'bagrec', the
+#      session the console and `status` watch, writing into this run's normal
+#      bag dir, so the console's Recording cell, `stop` and collect_bags.sh
+#      work unchanged. His tilt log lands beside it as <drone>.level.csv.
+# His relay/recorder were patched on the drone to carry PX4's GPS as-is on
+# /Thunderstrike/gps (tools/mg/meronomy_px4_gps_passthrough.patch; originals
+# in ~/mg_backup_2026-12-03 on thunderstrike).
+MG_SCRIPTS='~/Documents/meronomygraph_ros2/scripts'    # on the drone host; ~ stays unquoted
+MG_ROBOT=Thunderstrike
+MG_TOPICS="/$MG_ROBOT/rgb /$MG_ROBOT/depth /$MG_ROBOT/camera_info /$MG_ROBOT/odom /$MG_ROBOT/gnss /$MG_ROBOT/gps"
+
+ros_dom(){ local d="$1" dom="$2"; shift 2
+  local b64; b64=$(printf 'source /opt/ros/humble/setup.bash; source %s/install/setup.bash; export ROS_DOMAIN_ID=%d ROS_LOCALHOST_ONLY=0; %s' "$CWS" "$dom" "$*" | base64 -w0)
+  ssh_d "$d" "docker exec -u admin $CONTAINER bash -c 'echo $b64 | base64 -d | bash'"; }
+
+cmd_start_mg(){
+  local run="$1"; shift
+  local note="${NOTE:-}"
+  for d in "$@"; do
+    local tag; tag=$(printf '%-8s' "$d")
+    if [ "$d" != thunderstrike ]; then
+      echo "$tag MG experiment runs on thunderstrike only - skipped"; continue; fi
+    local id="${IDS[$d]}" dir="$BAGROOT/$run/$d"
+    if ssh_d "$d" "tmux has-session -t $SESS 2>/dev/null"; then
+      echo "$tag ALREADY RECORDING (tmux '$SESS') - stop it first"; continue; fi
+    if ssh_d "$d" "[ -n \"\$(ls -A '$dir' 2>/dev/null)\" ]"; then
+      echo "$tag REFUSING to start: run '$run' already has a bag here - pick a new run name"; continue; fi
+    if ! ssh_d "$d" "[ -x $MG_SCRIPTS/thunderstrike_relay.sh ] && [ -x $MG_SCRIPTS/record_bag_onboard.sh ]"; then
+      echo "$tag REFUSING: MG scripts not found in $MG_SCRIPTS"; continue; fi
+    local freegb
+    freegb=$(ssh_d "$d" "mkdir -p '$BAGROOT/$run'; df -BG --output=avail '$BAGROOT/$run' | tail -1 | tr -dc '0-9'")
+    if [ -z "$freegb" ] || [ "$freegb" -lt "$MIN_FREE_GB" ]; then
+      echo "$tag REFUSING to start: ${freegb:-?} GB free < ${MIN_FREE_GB} GB threshold"; continue; fi
+    local mgdom; mgdom=$(ssh_d "$d" "sed -n 's/^FABRIC_DOMAIN_ID=//p' $MG_SCRIPTS/../network/fabric.conf" | tr -dc '0-9')
+    mgdom="${mgdom:-73}"
+
+    # inputs the relay reads from our stack
+    local live; live=$(ros_d "$d" "ros2 topic list 2>/dev/null" | tr -d '\r')
+    local need=(/camera0/color/image_raw /camera0/aligned_depth_to_color/image_raw /camera0/color/camera_info /tf /fmu/out/vehicle_gps_position)
+    local miss=(); for t in "${need[@]}"; do grep -qxF "$t" <<<"$live" || miss+=("$t"); done
+    [ ${#miss[@]} -gt 0 ] && echo "$tag WARNING: stack topics absent (is the stack up?): ${miss[*]}"
+
+    # 1. relay (restarted clean)
+    ssh_d "$d" "docker exec $CONTAINER pkill -INT -f '[d]rone.sensor_relay' 2>/dev/null; tmux kill-session -t mg_relay 2>/dev/null; sleep 1; \
+      tmux new-session -d -x 200 -y 50 -s mg_relay 'THUNDERSTRIKE_SOURCE_DOMAIN=$id bash $MG_SCRIPTS/thunderstrike_relay.sh $MG_ROBOT; exec bash' && \
+      tmux pipe-pane -o -t mg_relay 'cat >> $WS/experiment_logs/pane_mg_relay_\$(date +%s).log'" >/dev/null
+    local up=0
+    for _ in $(seq 12); do
+      sleep 3
+      ros_dom "$d" "$mgdom" "ros2 topic list 2>/dev/null" | grep -qx "/$MG_ROBOT/rgb" && { up=1; break; }
+    done
+    if [ "$up" != 1 ]; then
+      echo "$tag WARNING: relay topics not seen on domain $mgdom after 36 s - recording anyway (see tmux mg_relay)"; fi
+
+    # 2. his recorder, into this run's bag dir (path relative to his bag root)
+    ssh_d "$d" "rmdir '$dir' 2>/dev/null; tmux new-session -d -x 200 -y 50 -s $SESS \
+      'THUNDERSTRIKE_SOURCE_DOMAIN=$id bash $MG_SCRIPTS/record_bag_onboard.sh $MG_ROBOT --name ../experiment_logs/bags/$run/$d; exec bash' && \
+      tmux pipe-pane -o -t $SESS 'cat >> $WS/experiment_logs/pane_${SESS}_\$(date +%s).log'" >/dev/null
+
+    # manifest (same place as the other profiles')
+    local mf="$BAGROOT/$run/$d.manifest.json" start_utc; start_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    local mgrev; mgrev=$(ssh_d "$d" "git -C $MG_SCRIPTS/.. rev-parse --short HEAD 2>/dev/null")
+    ssh_d "$d" "cat > '$mf' <<MEOF
+{
+  \"run\": \"$run\",
+  \"drone\": \"$d\",
+  \"drone_id\": $id,
+  \"profile\": \"mg\",
+  \"note\": \"$note\",
+  \"start_utc\": \"$start_utc\",
+  \"end_utc\": null,
+  \"bag_dir\": \"$dir\",
+  \"recorder\": \"meronomygraph_ros2 scripts/record_bag_onboard.sh (relay: thunderstrike_relay.sh), ROS domain $mgdom\",
+  \"meronomygraph_ros2_rev\": \"$mgrev + local changes (PX4 GPS passthrough)\",
+  \"free_gb_at_start\": $freegb,
+  \"topics_recorded\": [$(printf '"%s",' $MG_TOPICS | sed 's/,$//')],
+  \"stack_topics_absent_at_start\": [$(printf '"%s",' "${miss[@]-}" | sed 's/,$//')]
+}
+MEOF" >/dev/null
+
+    local ok=0
+    for _ in $(seq 10); do sleep 2; ssh_d "$d" "ls '$dir'/*.db3 >/dev/null 2>&1" && { ok=1; break; }; done
+    if [ "$ok" = 1 ]; then
+      echo "$tag recording 'mg' -> $dir  (MG relay + recorder, domain $mgdom, ${freegb} GB free)"
+    else
+      echo "$tag WARNING: MG recorder started but no bag file yet - check tmux '$SESS' on the drone"
+    fi
+  done
+  echo
+  echo "Prove it is growing:  ./record_fleet.sh status $run $*"
+  echo "Stop cleanly:         ./record_fleet.sh stop   $run $*"
+}
+
 # ------------------------------------------------------------------ stop
 cmd_stop(){
   local run="${1:?usage: stop <run> <drones...>}"; shift
@@ -296,8 +426,13 @@ cmd_stop(){
     # SIGINT the recorder so rosbag2 finalises metadata.yaml, THEN drop the
     # session. Killing the session first would leave an unreadable bag.
     # Bracketed pattern: an unbracketed one matches the sweeping shell itself.
-    ssh_d "$d" "docker exec -u admin $CONTAINER pkill -INT -f '[b]ag record' 2>/dev/null; true" >/dev/null
-    sleep 3
+    # Wait for it to exit (a compressed bag takes longer than 3 s to close).
+    ssh_d "$d" "docker exec -u admin $CONTAINER pkill -INT -f '[b]ag record' 2>/dev/null; \
+      for i in \$(seq 30); do docker exec $CONTAINER pgrep -f '[b]ag record' >/dev/null || break; sleep 1; done; true" >/dev/null
+    # MG experiment: his tilt monitor, then his relay (no-ops otherwise)
+    ssh_d "$d" "docker exec $CONTAINER pkill -INT -f '[m]eronomygraph_ros2.drone.level_monitor' 2>/dev/null; sleep 2; \
+      if tmux has-session -t mg_relay 2>/dev/null; then docker exec $CONTAINER pkill -INT -f '[d]rone.sensor_relay' 2>/dev/null; \
+      sleep 2; tmux kill-session -t mg_relay 2>/dev/null; fi; true" >/dev/null
     ssh_d "$d" "tmux kill-session -t $SESS 2>/dev/null; true" >/dev/null
     local mf="$BAGROOT/$run/$d.manifest.json"
     ssh_d "$d" "[ -f '$mf' ] && sed -i 's|\"end_utc\": null|\"end_utc\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"|' '$mf'; true" >/dev/null

@@ -169,7 +169,13 @@ def bag_state(drone):
                 size += os.path.getsize(os.path.join(root, f))
             except OSError:
                 pass
-    return dict(run=os.path.basename(os.path.dirname(d)), bytes=size,
+    prof = None
+    try:   # record_fleet.sh writes the manifest (with the profile) at start
+        with open('%s.manifest.json' % d) as f:
+            prof = json.load(f).get('profile')
+    except Exception:
+        pass
+    return dict(run=os.path.basename(os.path.dirname(d)), bytes=size, profile=prof,
                 mtime_age=round(time.time() - os.path.getmtime(d), 1))
 
 

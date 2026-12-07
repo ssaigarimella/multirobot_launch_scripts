@@ -1,0 +1,53 @@
+--- a/meronomygraph_ros2/meronomygraph_ros2/drone/sensor_relay.py
++++ b/meronomygraph_ros2/meronomygraph_ros2/drone/sensor_relay.py
+@@ -15,6 +15,7 @@
+ DEPTH_TOPIC = '/camera0/aligned_depth_to_color/image_raw'     # 16UC1 mm, needs align_depth.enable
+ COLOR_INFO_TOPIC = '/camera0/color/camera_info'
+ GNSS_TOPIC = '/gnss/fix'      # PLACEHOLDER until the drone's GPS is set up; sensor_msgs/NavSatFix
++PX4_GPS_TOPIC = '/fmu/out/vehicle_gps_position'  # the drone's GPS (Here3+ on CAN): px4_msgs/SensorGps, ~5 Hz
+ ODOM_FRAME = 'odom'
+ BASE_FRAME = 'camera0_link'   # odom_correction's tilt-corrected cuVSLAM pose, as nvblox uses it
+ IMAGE_RATE_HZ = 6.0           # the pipeline's frame rate (mapping_node.DT)
+@@ -76,6 +77,16 @@
+         self.source_node.create_subscription(NavSatFix, GNSS_TOPIC, self._pubs['gnss'].publish,
+                                              qos_profile_sensor_data)
+         self.source_node.create_subscription(TFMessage, '/tf', self._tf_cb, reliable)
++        # PX4's own GPS fix, passed on as-is (no conversion) on /<robot>/gps. Needs px4_msgs, which the
++        # drone's isaac_ros_realsense workspace has; elsewhere the topic is simply not relayed.
++        try:
++            from px4_msgs.msg import SensorGps
++        except ImportError:
++            SensorGps = None
++        if SensorGps is not None:
++            self._pubs['gps'] = self.create_publisher(SensorGps, f'/{self.robot}/gps', reliable)
++            self.source_node.create_subscription(SensorGps, PX4_GPS_TOPIC, self._pubs['gps'].publish,
++                                                 qos_profile_sensor_data)
+         self.get_logger().info(f'[drone relay] camera0 + TF {ODOM_FRAME} -> {BASE_FRAME} + {GNSS_TOPIC} '
+                                f'(domain {self.source_node.context.get_domain_id()}) -> '
+                                f'/{self.robot}/* (domain {self.context.get_domain_id()})')
+--- a/scripts/record_bag_onboard.sh
++++ b/scripts/record_bag_onboard.sh
+@@ -2,7 +2,7 @@
+ # Record a drone's sensor streams on the drone itself, as record_bag.sh would on a laptop, with no
+ # network involved. Run it ON THE DRONE'S HOST, in its own terminal, while its relay runs
+ # (thunderstrike_online.sh --stream-only, or thunderstrike_relay.sh; either works off the fabric too): it
+-# records the relay's /<robot>/{rgb,depth,camera_info,odom,gnss} in the relay's own container, on the
++# records the relay's /<robot>/{rgb,depth,camera_info,odom,gnss,gps} in the relay's own container, on the
+ # relay's domain, over shared memory, onto the drone's disk. The bag is a record_bag.sh bag: copy it
+ # to a laptop and use it as one. While it records, drone/level_monitor.py prints the odometry's tilt once a
+ # second: hold the drone roughly level, as when odom_correction measured the level at the stack's start,
+@@ -45,7 +45,7 @@
+ # The workspace's host directory, so the bag can be found from outside the container.
+ host_root="$(docker inspect "$CONTAINER" --format \
+     '{{range .Mounts}}{{if eq .Destination "/workspaces/isaac_ros-dev"}}{{.Source}}{{end}}{{end}}')"
+-echo "recording$(bag_topics "$robot")"
++echo "recording$(bag_topics "$robot") /$robot/gps"
+ echo "into ${host_root:-?}/${DRONE_BAG_ROOT#/workspaces/isaac_ros-dev/}/$BAG_NAME on this host (Ctrl-C to stop)"
+ # The tilt monitor, on the stack's own domain: it reads odom_correction's level and levelled odometry there.
+ copy_package_into "$CONTAINER" "$LEVEL_MONITOR_DIR"
+@@ -61,4 +61,4 @@
+ # The relay's domain with DDS's builtin transports, which pair with it on this host whatever its profile.
+ docker exec -it -u admin "$CONTAINER" bash -c \
+     "unset FASTRTPS_DEFAULT_PROFILES_FILE && export ROS_DOMAIN_ID=$FABRIC_DOMAIN_ID ROS_LOCALHOST_ONLY=0 && \
+-     $DRONE_ROS_SETUP && $(bag_record_command "$DRONE_BAG_ROOT" "$BAG_NAME" "$robot" "$BAG_COMPRESS")"
++     $DRONE_ROS_SETUP && $(bag_record_command "$DRONE_BAG_ROOT" "$BAG_NAME" "$robot" "$BAG_COMPRESS") /$robot/gps"

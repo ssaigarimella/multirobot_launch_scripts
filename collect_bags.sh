@@ -108,6 +108,10 @@ for d in "${DR[@]}"; do
   sshpass -p "$JETSON_PASS" rsync -a --partial \
     -e "ssh -o StrictHostKeyChecking=no -o LogLevel=ERROR" \
     "$d@${IPS[$d]}:$BAGROOT/$RUN/$d.manifest.json" "$DEST/$RUN/" 2>/dev/null
+  # MG experiment runs: the collaborator's tilt log sits beside the manifest
+  sshpass -p "$JETSON_PASS" rsync -a --partial \
+    -e "ssh -o StrictHostKeyChecking=no -o LogLevel=ERROR" \
+    "$d@${IPS[$d]}:$BAGROOT/$RUN/$d.level.csv" "$DEST/$RUN/" 2>/dev/null
   t1=$(date +%s); dt=$(( t1 - t0 )); [ "$dt" -lt 1 ] && dt=1
   echo "    $(numfmt --to=iec "$remote_sz") in ${dt}s = $(numfmt --to=iec $(( remote_sz / dt )))/s"
 done

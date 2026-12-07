@@ -292,8 +292,13 @@ def evaluate(drone, st, flying, extra):
     if host.get('recording'):
         bag = host.get('bag') or {}
         rate = (bag.get('rate') or 0) / 1e6
-        cells['Recording'] = ('ok', '%s %.1f MB/s' % (bag.get('run', '?'), rate)) if rate > 0.05 else \
-            ('wait', '%s not growing' % bag.get('run', '?'))
+        prof, want = bag.get('profile') or '?', extra.get('want_profile')
+        if want and prof != '?' and prof != want:
+            # 2026-12-03: MG flight recorded 'figures' and nothing on screen said so
+            cells['Recording'] = ('bad', '%s records %s, NOT %s' % (bag.get('run', '?'), prof, want))
+        else:
+            cells['Recording'] = ('ok', '%s %s %.1f MB/s' % (bag.get('run', '?'), prof, rate)) if rate > 0.05 else \
+                ('wait', '%s %s not growing' % (bag.get('run', '?'), prof))
     elif armed:
         # flight 1 of 2026-11-13 flew unrecorded: nothing to analyse afterwards
         cells['Recording'] = ('bad', 'ARMED - NOT RECORDING')
@@ -635,13 +640,19 @@ class BringUp(threading.Thread):
         run = self.opts.get('record_run')
         if run:
             self.c.set_extra(d, 'want_record', True)
-            rc, out = local(['./record_fleet.sh', 'start', run, self.opts.get('profile', 'figures'), d],
+            prof = self.c.rec_profile() if hasattr(self.c, 'rec_profile') else self.opts.get('profile', 'figures')
+            self.ev('recording profile %s' % prof)
+            rc, out = local(['./record_fleet.sh', 'start', run, prof, d],
                             timeout=120)
             self.ev('recording %s: %s' % (run, out.strip().splitlines()[-1] if out.strip() else rc))
         self.ev('bring-up finished')
 
 
 # ============================================================ the window
+# the MG experiment checkbox survives a console restart (it did not, 2026-12-03)
+MG_FLAG = os.path.expanduser('~/.fleet_console_mg')
+
+
 class Console:
     def __init__(self, preselect):
         self.root = tk.Tk()
@@ -690,9 +701,14 @@ class Console:
         self.run_name = ttk.Entry(top, width=14)
         self.run_name.insert(0, time.strftime('f%m%d_%H%M'))
         self.run_name.pack(side='left', padx=3)
-        self.profile = ttk.Combobox(top, values=['figures', 'diagnostic'], width=10, state='readonly')
+        self.profile = ttk.Combobox(top, values=['figures', 'diagnostic', 'dataset'], width=10, state='readonly')
         self.profile.set('figures')
         self.profile.pack(side='left')
+        # MG experiment (thunderstrike): the recording is the collaborator's own
+        # relay + recorder (record_fleet.sh profile 'mg'), not one of ours
+        self.mg = tk.BooleanVar(value=os.path.exists(MG_FLAG))
+        self.mg.trace_add('write', lambda *_: self.save_mg())
+        ttk.Checkbutton(top, text='MG experiment', variable=self.mg).pack(side='left', padx=6)
         bar = ttk.Frame(self.root, padding=(6, 0))
         bar.pack(fill='x')
         for text, fn in (('BRING UP', self.bring_up), ('Stop', self.stop), ('Preflight', self.preflight),
@@ -750,8 +766,17 @@ class Console:
     def selected(self):
         return [d for d in FLEET if self.sel[d].get()]
 
+    def save_mg(self):
+        if self.mg.get():
+            open(MG_FLAG, 'w').close()
+        elif os.path.exists(MG_FLAG):
+            os.remove(MG_FLAG)
+
+    def rec_profile(self):
+        return 'mg' if self.mg.get() else self.profile.get()
+
     def opts(self):
-        o = dict(planner=self.planner.get(), debug=self.debug.get(), profile=self.profile.get(),
+        o = dict(planner=self.planner.get(), debug=self.debug.get(), profile=self.rec_profile(),
                  frontiers=self.frontiers.get())
         if self.rec.get():
             o['record_run'] = self.run_name.get().strip()
@@ -765,7 +790,7 @@ class Console:
         ready, notready = [], []
         for d in FLEET:
             with self.lock:
-                extra = dict(self.extra[d], stage=dict(self.stages[d]))
+                extra = dict(self.extra[d], stage=dict(self.stages[d]), want_profile=self.rec_profile())
             cells, ok = evaluate(d, self.links[d].status(), self.flying, extra)
             for c in COLS:
                 lvl, txt = cells[c]
@@ -854,7 +879,7 @@ class Console:
             self.set_extra(d, 'want_record', True)
 
         def go():
-            rc, out = local(['./record_fleet.sh', 'start', run, self.profile.get()] + drones, timeout=180)
+            rc, out = local(['./record_fleet.sh', 'start', run, self.rec_profile()] + drones, timeout=180)
             self.log('record start %s: %s' % (run, ' | '.join(l for l in out.splitlines()[-len(drones) - 1:])))
         self._bg(go)
 
