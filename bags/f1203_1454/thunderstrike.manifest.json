@@ -1,0 +1,15 @@
+{
+  "run": "f1203_1454",
+  "drone": "thunderstrike",
+  "drone_id": 4,
+  "profile": "mg",
+  "note": "",
+  "start_utc": "2026-12-03T19:56:21Z",
+  "end_utc": "2026-12-03T20:03:14Z",
+  "bag_dir": "/mnt/nova_ssd/workspaces/isaac_ros-dev/experiment_logs/bags/f1203_1454/thunderstrike",
+  "recorder": "meronomygraph_ros2 scripts/record_bag_onboard.sh (relay: thunderstrike_relay.sh), ROS domain 73",
+  "meronomygraph_ros2_rev": "f1f0d8b + local changes (PX4 GPS passthrough)",
+  "free_gb_at_start": 742,
+  "topics_recorded": ["/Thunderstrike/rgb","/Thunderstrike/depth","/Thunderstrike/camera_info","/Thunderstrike/odom","/Thunderstrike/gnss","/Thunderstrike/gps"],
+  "stack_topics_absent_at_start": ["/fmu/out/vehicle_gps_position"]
+}
