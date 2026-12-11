@@ -1,0 +1,32 @@
+===== delta =====
+IN_visual_odometry         29.8 Hz  gap median  33.4 ms  99.9%   70.2 ms  max   98.6 ms  n=26818
+sensor_combined            99.7 Hz  gap median   9.8 ms  99.9%   24.2 ms  max   90.7 ms  n=89760
+timesync_status             1.1 Hz  gap median 1010.2 ms  99.9% 1042.0 ms  max 1042.0 ms  n=982
+vehicle_local_position     99.7 Hz  gap median   9.8 ms  99.9%   23.7 ms  max   86.5 ms  n=89759
+vehicle_status              2.0 Hz  gap median 508.2 ms  99.9%  528.0 ms  max  538.9 ms  n=1774
+timesync round trip      median 9113 us  max 19404 us
+local position           xy_valid 89759/89759  z_valid 89759/89759  last (-0.15, -0.01, -0.10)  dist_bottom 0.10 valid=True
+===== buckshee =====
+IN_visual_odometry         29.8 Hz  gap median  33.4 ms  99.9%   72.8 ms  max  122.5 ms  n=26798
+sensor_combined            99.8 Hz  gap median   9.9 ms  99.9%   24.5 ms  max   62.4 ms  n=89862
+timesync_status             1.0 Hz  gap median 1008.8 ms  99.9% 1026.1 ms  max 1026.1 ms  n=897
+vehicle_local_position     99.8 Hz  gap median   9.8 ms  99.9%   23.9 ms  max   69.8 ms  n=89863
+vehicle_status              2.0 Hz  gap median 506.8 ms  99.9%  527.4 ms  max  552.8 ms  n=1776
+timesync round trip      median 4391 us  max 13431 us
+local position           xy_valid 89863/89863  z_valid 89863/89863  last (-0.06, 0.30, -0.10)  dist_bottom 0.10 valid=True
+===== ghost =====
+IN_visual_odometry         29.8 Hz  gap median  33.4 ms  99.9%   70.9 ms  max  112.9 ms  n=26813
+sensor_combined            99.9 Hz  gap median   9.9 ms  99.9%   24.1 ms  max   40.4 ms  n=89890
+timesync_status             1.0 Hz  gap median 1008.9 ms  99.9% 1033.2 ms  max 1033.2 ms  n=897
+vehicle_local_position     99.9 Hz  gap median   9.8 ms  99.9%   23.9 ms  max   44.0 ms  n=89886
+vehicle_status              2.0 Hz  gap median 506.8 ms  99.9%  520.4 ms  max  525.1 ms  n=1776
+timesync round trip      median 4341 us  max 15885 us
+local position           xy_valid 89886/89886  z_valid 89886/89886  last (-0.15, 0.00, -0.10)  dist_bottom 0.10 valid=True
+===== thunderstrike =====
+IN_visual_odometry         29.8 Hz  gap median  30.6 ms  99.9%   84.0 ms  max   99.8 ms  n=26806
+sensor_combined            99.7 Hz  gap median   9.9 ms  99.9%   25.9 ms  max   45.7 ms  n=89717
+timesync_status             1.1 Hz  gap median 1009.9 ms  99.9% 1033.3 ms  max 1035.7 ms  n=1015
+vehicle_local_position     99.7 Hz  gap median   9.8 ms  99.9%   25.4 ms  max   47.0 ms  n=89715
+vehicle_status              2.0 Hz  gap median 507.5 ms  99.9%  523.3 ms  max  528.0 ms  n=1771
+timesync round trip      median 8776 us  max 19088 us
+local position           xy_valid 89715/89715  z_valid 89715/89715  last (6.64, 9.06, -0.10)  dist_bottom 0.10 valid=True

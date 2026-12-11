@@ -1,0 +1,89 @@
+14:58:56 delta: bring-up started (flying set: delta, buckshee, ghost, thunderstrike)
+14:58:56 buckshee: bring-up started (flying set: delta, buckshee, ghost, thunderstrike)
+14:58:56 ghost: bring-up started (flying set: delta, buckshee, ghost, thunderstrike)
+14:58:56 thunderstrike: bring-up started (flying set: delta, buckshee, ghost, thunderstrike)
+14:58:57 buckshee: probe connected
+14:58:57 thunderstrike: probe connected
+14:58:57 delta: probe connected
+14:58:57 ghost: probe connected
+14:58:59 buckshee: system log: buckshee: system logger started
+14:59:00 thunderstrike: system log: thunderstrike: system logger started
+14:59:00 delta: system log: delta: system logger started
+14:59:00 ghost: system log: ghost: system logger started
+14:59:15 ghost: PX4 link up
+14:59:16 buckshee: PX4 link up
+14:59:18 thunderstrike: PX4 link up
+14:59:18 delta: PX4 link up
+14:59:31 buckshee: cuVSLAM start-up kick 0.00 m, reset x1, holds within 0.00 m
+14:59:32 ghost: cuVSLAM start-up kick 0.00 m, reset x1, holds within 0.00 m
+14:59:34 delta: cuVSLAM start-up kick 0.00 m, reset x1, holds within 0.00 m
+14:59:40 buckshee: camera + cuVSLAM good; level from gravity: camera 14.1 deg down, roll -1.8 deg
+14:59:41 thunderstrike: cuVSLAM start-up kick 0.00 m, reset x1, holds within 0.00 m
+14:59:42 ghost: camera + cuVSLAM good; level from gravity: camera 26.7 deg down, roll -1.5 deg
+14:59:44 delta: camera + cuVSLAM good; level from gravity: camera 22.3 deg down, roll +1.8 deg
+14:59:51 thunderstrike: camera + cuVSLAM good; level from gravity: camera 19.9 deg down, roll -2.2 deg
+15:00:16 buckshee: preflight PASS 10/10
+15:00:17 ghost: preflight PASS 10/10
+15:00:18 delta: preflight PASS 10/10
+15:00:25 thunderstrike: preflight PASS 10/10
+15:00:32 buckshee: recording bench1119_a: Stop cleanly:         ./record_fleet.sh stop   bench1119_a buckshee
+15:00:32 buckshee: bring-up finished
+15:00:35 delta: recording bench1119_a: Stop cleanly:         ./record_fleet.sh stop   bench1119_a delta
+15:00:35 delta: bring-up finished
+15:00:35 ghost: recording bench1119_a: Stop cleanly:         ./record_fleet.sh stop   bench1119_a ghost
+15:00:35 ghost: bring-up finished
+15:00:41 thunderstrike: recording bench1119_a: Stop cleanly:         ./record_fleet.sh stop   bench1119_a thunderstrike
+15:00:41 thunderstrike: bring-up finished
+  delta         waiting on 2
+      Link           OK    probe 0.4s
+      Devices        OK    cam, PX4, radio
+      1 cuVSLAM      OK    30 Hz (0.00, -0.00, -0.00) camera 22.4 deg down, roll +1.8
+      2 PX4 link     WAIT  100 Hz, PX4 preflight checks failing
+      3 FIS          OK    0 viewpoints, fused map
+      4 Guard        OK    PASS
+      5 Planner      OK    INIT
+      6 Shared map   OK    9 Hz
+      7 Coord+LoRa   OK    LoRa hears [2, 3, 4]
+      8 Zenoh        OK    peers [2, 3, 4]
+      Preflight      OK    PASS 10/10
+      Recording      OK    bench1119_a 0.4 MB/s
+  buckshee      waiting on 2
+      Link           OK    probe 0.4s
+      Devices        OK    cam, PX4, radio
+      1 cuVSLAM      OK    30 Hz (-0.00, 0.00, 0.00) camera 14.1 deg down, roll -1.8
+      2 PX4 link     WAIT  100 Hz, PX4 preflight checks failing
+      3 FIS          OK    0 viewpoints, fused map
+      4 Guard        OK    PASS
+      5 Planner      OK    INIT
+      6 Shared map   OK    10 Hz
+      7 Coord+LoRa   OK    LoRa hears [1, 3, 4]
+      8 Zenoh        OK    peers [1, 3, 4]
+      Preflight      OK    PASS 10/10
+      Recording      OK    bench1119_a 0.6 MB/s
+  ghost         waiting on 2
+      Link           OK    probe 0.1s
+      Devices        OK    cam, PX4, radio
+      1 cuVSLAM      OK    30 Hz (-0.00, 0.00, 0.00) camera 26.7 deg down, roll -1.5
+      2 PX4 link     WAIT  100 Hz, PX4 preflight checks failing
+      3 FIS          OK    0 viewpoints, fused map
+      4 Guard        OK    PASS
+      5 Planner      OK    INIT
+      6 Shared map   OK    9 Hz
+      7 Coord+LoRa   OK    LoRa hears [1, 2, 4]
+      8 Zenoh        OK    peers [1, 2, 4]
+      Preflight      OK    PASS 10/10
+      Recording      OK    bench1119_a 0.6 MB/s
+  thunderstrike waiting on 2, recording
+      Link           OK    probe 0.5s
+      Devices        OK    cam, PX4, radio
+      1 cuVSLAM      OK    30 Hz (-0.00, -0.00, 0.00) camera 19.9 deg down, roll -2.2
+      2 PX4 link     WAIT  100 Hz, PX4 preflight checks failing
+      3 FIS          OK    0 viewpoints, fused map
+      4 Guard        OK    PASS
+      5 Planner      OK    INIT
+      6 Shared map   OK    9 Hz
+      7 Coord+LoRa   OK    LoRa hears [1, 2, 3]
+      8 Zenoh        OK    peers [1, 2, 3]
+      Preflight      OK    PASS 10/10
+      Recording      WAIT  not recording
+

@@ -1,0 +1,46 @@
+Subject: Re: Simulation state and pipeline coverage, detailed write-up
+
+Hi Lucas,
+
+Thank you. B did what I needed: the as-flown build turns back where the vehicles did, and the mapper's height window is exactly the kind of thing I wanted to find before flying again. The tables, the stills and one S5 frame are in the paper draft now. This mail has the answers to your four questions, the reruns I need before the next flight, and what the paper still lacks. My earlier request for rendered views of the scene stands and is separate from this.
+
+
+1. Your questions
+
+1. Camera height above the ground at rest: vehicle 1 ____ m, vehicle 3 ____ m.
+2. The floor: lower it to -2.4 m in the sim and rerun (part 2a). I will change the vehicles only after those runs. A floor that follows the ground would need a change inside nvblox, so the fixed lower floor is the candidate.
+3. The x/y box: the vehicles map x from -5 to 40 m and y within +/-25 m of the take-off point, heights -0.4 to 3.2 m. There is no 25 m limit ahead, so your runs without the box match the vehicles inside the fence. Please set that box in the reruns anyway, so the config is the vehicles'.
+4. D: yes, EKF2_EV_CTRL 11. That block is what I asked for.
+
+
+2. Before the next flight, most important first
+
+a. B again on the new build with the floor at -2.4 m and nothing else changed: N = 2 on the slope and on the level copy, N = 4 on the slope, and N = 1 on the slope, 5 seeds per cell, same report and CSVs as B. The N = 1 cell is new; with it the paper can show mapped ground against time for 1, 2 and 4 vehicles.
+
+b. The tracker failures. The lowered-floor seed 1 (24 m jump at 330 s with quality 100, fused, fly-away) and the four excluded N = 4 runs. For each: the vehicle and time, what cuVSLAM had in the 10 s before (feature count, stereo rate, longest image gap), the host load at that moment (GPU, sim frame gaps), whether vio_bridge raised its reset counter on the jump, and PX4's vision position innovation test ratio across it. On the vehicles a jump of this kind is flagged as a reset and PX4 holds its position, so I need to know why the sim fused it. If the failures follow host load, rerun one N = 4 seed at a slower clock to show that.
+
+c. In these reruns, run the frontier finder on sim time, so it updates once per sim second as on a vehicle, and say so in the report.
+
+d. Contacts. For new-build N = 4 seed 3 your mail names IDs 2 and 3 and RESULTS.md names 1 and 2: which is it, how did the two paths come together, and did the reactive guard act? And the 4 of 10 as-flown N = 2 slope vehicle-flights with a contact: contact with what?
+
+
+3. For the paper
+
+a. Fault definitions for Table 10: the size of the latency fault and where it is applied, and the times of the two dropouts.
+
+b. Table 10 at the fleet's settings. RAWVO and DEPLOYED, baseline and drift, n = 10, at EKF2_EV_CTRL 11 and 30 Hz stereo and depth, with DEPLOYED levelled from gravity as the new build does. With your D30 post-fusion cells that gives a complete three-pose block at what the fleet runs; today the three-pose comparison exists only at EV_CTRL 9 and 15 Hz.
+
+c. One paragraph describing the simulator that I can cite: the AirSim fork and version, Unreal version, PX4 version, how the LoRa and WiFi links are modelled (loss, delay, range), the clock factor per team size, and the host GPU.
+
+d. S1 and the floor still again for print: no title or footer line inside the image, American spelling (color, gray), "Earlier revision" and "Revised" in place of "As flown" and "New build", and labels clear of the data (in S1 "fence" runs into "vertical x3", "t = 360 s" sits on the map, and the legend covers the curves). Also the team map cells of those runs as CSV, like voxels_first_mapped.csv in S2, so I can redraw a panel when the layout changes.
+
+e. After 2a: S2 and S5 again from a floor-lowered N = 4 run in which the fence gets mapped. In today's S2 the far half of the field is empty.
+
+f. The connectivity study and Study D: what has run, what is left, and when you expect it.
+
+
+4. Housekeeping
+
+Please push the v4 analysis tools and the figure scripts to lucas/jfr-sim-studies-2026-09-22, so the paper's simulation figures can be regenerated from the repository.
+
+Sandilya

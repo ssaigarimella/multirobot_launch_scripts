@@ -1,0 +1,11 @@
+15:26:49 tab 1 stopped
+15:26:50 tab 1 started
+15:27:12 depth alignment off: True (21 s after the start)
+15:27:14 first settle: {'odom': True, 'kick': 0.0, 'early': True, 'resets': 1, 'after': 0.0, 'ok': True}
+15:27:26 reset with even frames: {'odom': True, 'kick': 0.0, 'early': True, 'resets': 1, 'after': 0.0, 'ok': True}
+15:27:29 align now: Boolean value is: False
+15:27:29 watching from 15:27:29 for 20 min
+15:47:30 15:47:30: 0 frame-gap warnings in the last 1200 s (0.0 per s)
+15:47:30 15:27:29 to 15:47:30: 1201 s, steps >= 0.05 m: 5, >= 0.3 m: 3, largest 1.58 m, reset_counter 6 -> 38
+    15:28:24 1.44  15:28:25 1.58  15:28:26 0.06  15:30:25 0.18  15:40:25 0.32
+15:47:36 align at the end: Boolean value is: False

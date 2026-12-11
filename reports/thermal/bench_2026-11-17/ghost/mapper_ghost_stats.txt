@@ -1,0 +1,63 @@
+### 1794945057 both pmode=pmode:0000 /mnt/nova_ssd/workspaces/isaac_ros-dev/experiment_logs/pane_fleet_tab1_1794943654.log
+[component_container_mt-3] NVBlox Rates (in Hz)
+[component_container_mt-3] namespace/tag - NumSamples (Window Length) - Mean 
+[component_container_mt-3] -----------
+[component_container_mt-3] ros/color               	100    	5.0
+[component_container_mt-3] ros/depth               	100    	28.9
+[component_container_mt-3] ros/color_image_callback	100    	14.3
+[component_container_mt-3] ros/depth_image_callback	100    	28.8
+[component_container_mt-3] ros/update_esdf         	100    	9.6
+[component_container_mt-3] ros/tick                	100    	101.0
+[component_container_mt-3] -----------
+[component_container_mt-3] NVBlox Delays
+[component_container_mt-3] namespace/tag - NumSamples (Window Length) - Mean Delay (seconds) 
+[component_container_mt-3] -----------
+[component_container_mt-3] ros/esdf_integration       	100    	0.062
+[component_container_mt-3] ros/color_image_integration	100    	0.077
+[component_container_mt-3] ros/depth_image_integration	100    	0.049
+[component_container_mt-3] ros/color_image_callback   	100    	0.070
+[component_container_mt-3] ros/depth_image_callback   	100    	0.013
+[component_container_mt-3] -----------
+[component_container_mt-3] 
+### 1794945699 map_only pmode=pmode:0000 /mnt/nova_ssd/workspaces/isaac_ros-dev/experiment_logs/thermal/pane_maponly_1794945074.log
+[component_container_mt-3] NVBlox Rates (in Hz)
+[component_container_mt-3] namespace/tag - NumSamples (Window Length) - Mean 
+[component_container_mt-3] -----------
+[component_container_mt-3] ros/color               	100    	5.0
+[component_container_mt-3] ros/color_image_callback	100    	15.0
+[component_container_mt-3] ros/depth               	100    	29.7
+[component_container_mt-3] ros/depth_image_callback	100    	29.7
+[component_container_mt-3] ros/update_esdf         	100    	9.6
+[component_container_mt-3] ros/tick                	100    	101.0
+[component_container_mt-3] -----------
+[component_container_mt-3] NVBlox Delays
+[component_container_mt-3] namespace/tag - NumSamples (Window Length) - Mean Delay (seconds) 
+[component_container_mt-3] -----------
+[component_container_mt-3] ros/color_image_integration	100    	0.075
+[component_container_mt-3] ros/esdf_integration       	100    	0.030
+[component_container_mt-3] ros/depth_image_integration	100    	0.018
+[component_container_mt-3] ros/color_image_callback   	100    	0.070
+[component_container_mt-3] ros/depth_image_callback   	100    	0.012
+[component_container_mt-3] -----------
+[component_container_mt-3] 
+### 1794946927 full pmode=pmode:0000 /mnt/nova_ssd/workspaces/isaac_ros-dev/experiment_logs/pane_fleet_tab1_1794946237.log
+[component_container_mt-3] NVBlox Rates (in Hz)
+[component_container_mt-3] namespace/tag - NumSamples (Window Length) - Mean 
+[component_container_mt-3] -----------
+[component_container_mt-3] ros/color               	100    	4.2
+[component_container_mt-3] ros/depth               	100    	18.6
+[component_container_mt-3] ros/color_image_callback	100    	9.3
+[component_container_mt-3] ros/depth_image_callback	100    	18.6
+[component_container_mt-3] ros/esdf_service        	100    	0.7
+[component_container_mt-3] ros/update_esdf         	100    	9.3
+[component_container_mt-3] ros/tick                	100    	101.0
+[component_container_mt-3] NVBlox Delays
+[component_container_mt-3] namespace/tag - NumSamples (Window Length) - Mean Delay (seconds) 
+[component_container_mt-3] -----------
+[component_container_mt-3] ros/color_image_integration	100    	0.086
+[component_container_mt-3] ros/esdf_integration       	100    	0.090
+[component_container_mt-3] ros/depth_image_integration	100    	0.049
+[component_container_mt-3] ros/color_image_callback   	100    	0.077
+[component_container_mt-3] ros/depth_image_callback   	100    	0.021
+[component_container_mt-3] -----------
+[component_container_mt-3] 

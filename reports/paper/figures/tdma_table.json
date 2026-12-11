@@ -1,0 +1,96 @@
+{
+ "loss": 0.003,
+ "slot_ms": 40,
+ "guard_ms": 30,
+ "airtime_ms": 20,
+ "version": "v7.5",
+ "teams": [
+  {
+   "n": 2,
+   "cycle_ms": 110,
+   "steady": {
+    "cycles": 20000,
+    "packets": 40000,
+    "overlapping": 0,
+    "delivered": 0.99745,
+    "frame_changes": 0,
+    "skipped": 0,
+    "wait_mean": 54.94927786429149,
+    "wait_max": 109.99902293895138,
+    "wait_samples": 200000
+   },
+   "cold": {
+    "trials": 2000,
+    "never": 0,
+    "median": 0.9545454545454546,
+    "mean": 3.8797,
+    "p90": 13.090909090909092,
+    "p95": 15.754545454545454,
+    "p99": 30.39090909090909,
+    "max": 80.65454545454546,
+    "within_1": 0.5295,
+    "within_2": 0.699,
+    "overlapping_after": 0,
+    "packets_after": 2166328
+   }
+  },
+  {
+   "n": 4,
+   "cycle_ms": 190,
+   "steady": {
+    "cycles": 20000,
+    "packets": 80000,
+    "overlapping": 0,
+    "delivered": 0.9971541666666667,
+    "frame_changes": 0,
+    "skipped": 0,
+    "wait_mean": 95.29368868418098,
+    "wait_max": 189.99971154262312,
+    "wait_samples": 200000
+   },
+   "cold": {
+    "trials": 2000,
+    "never": 0,
+    "median": 1.568421052631579,
+    "mean": 4.632734210526316,
+    "p90": 11.25263157894737,
+    "p95": 17.557894736842105,
+    "p99": 27.121052631578948,
+    "max": 50.473684210526315,
+    "within_1": 0.362,
+    "within_2": 0.559,
+    "overlapping_after": 0,
+    "packets_after": 2489362
+   }
+  },
+  {
+   "n": 8,
+   "cycle_ms": 350,
+   "steady": {
+    "cycles": 20000,
+    "packets": 160000,
+    "overlapping": 0,
+    "delivered": 0.9971035714285714,
+    "frame_changes": 0,
+    "skipped": 0,
+    "wait_mean": 174.79611228007525,
+    "wait_max": 349.9969613244757,
+    "wait_samples": 200000
+   },
+   "cold": {
+    "trials": 2000,
+    "never": 0,
+    "median": 2.78,
+    "mean": 5.064364285714285,
+    "p90": 12.611428571428572,
+    "p95": 16.99142857142857,
+    "p99": 28.114285714285714,
+    "max": 47.62571428571429,
+    "within_1": 0.285,
+    "within_2": 0.442,
+    "overlapping_after": 0,
+    "packets_after": 2661680
+   }
+  }
+ ]
+}
