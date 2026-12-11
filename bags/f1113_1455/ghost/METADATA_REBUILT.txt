@@ -1,0 +1,1 @@
+metadata.yaml was 0 bytes on the drone (recorder cut off before close); rebuilt on the laptop 2026-11-13 from the .db3 files, using delta's metadata as the template.
