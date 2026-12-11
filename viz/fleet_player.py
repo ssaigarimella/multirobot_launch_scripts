@@ -946,6 +946,30 @@ def run_figures(fleet, tw0, tw1, outdir, map_kind):
     v.clock.set_text('')
     for ext in ('pdf', 'png'):
         v.fig.savefig(outdir / f'team_map.{ext}', facecolor=SURF)
+
+    # The same map for the paper: vehicles named by ID, no run label, white
+    # ground, and each vehicle's mapped ground as one tint. The slice's
+    # "occupied" class is left out: on an empty field it is the ground cut by
+    # the slice (2026-11-13: map tilted by the levelling error), not obstacles.
+    for d in flown:
+        g = d.best_grid(tw0, tw1) if map_kind == 'own' else None
+        if g is not None:
+            v.blit_grid(d, (g[0], g[1], g[2], g[3], (g[4] > 0).astype(np.uint8)))
+    handles = [Line2D([], [], marker='o', ms=8, mfc=d.color, mec='white', ls='', label=f'Vehicle {d.vid}')
+               for d in flown]
+    handles += [Line2D([], [], marker='^', ms=8, color=INK2, ls='', label='Offboard start'),
+                Line2D([], [], marker='s', ms=7, color=INK2, ls='', label='Offboard end'),
+                Line2D([], [], color=INK2, ls=(0, (6, 4)), label='Geofence'),
+                Rectangle((0, 0), 1, 1, fc=to_rgba(INK2, 0.18), ec='none', label='Ground mapped by the vehicle')]
+    v.ax.legend(handles=handles, loc='lower left', fontsize=8, frameon=True, facecolor='white', edgecolor=GRIDC,
+                labelcolor=INK)
+    v.title.set_text('')
+    v.ax.set_xlabel('Forward of the launch line [m]')
+    v.ax.set_ylabel('Left of vehicle 1 [m]')
+    v.ax.set_facecolor('white')
+    v.ax.set_position([0.09, 0.08, 0.88, 0.9])
+    for ext in ('pdf', 'png'):
+        v.fig.savefig(outdir / f'team_map_paper.{ext}', facecolor='white')
     plt.close(v.fig)
 
     # 2. coverage curve

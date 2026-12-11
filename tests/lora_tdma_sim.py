@@ -35,6 +35,13 @@ Scenarios (the mesh starts synced to authority 0 unless noted):
   depart0  node 0 (the reference) goes silent for good at t=0; health is
            judged over the survivors only, and the reference identifier each
            survivor ends on is reported
+  steady   nothing happens: the synced mesh just runs (update intervals)
+Options of trial() used by viz/lora_tdma_figure.py: `loss` drops each packet
+at each receiver with that probability on top of collisions (0 = ideal
+channel, the default, which leaves every result above unchanged); `trace`, a
+dict, is filled with the transmissions, the receptions and the listen-only /
+re-roll / frame-adoption events. Set the module's NUM_NODES to simulate
+firmware compiled for another team size.
 Each trial runs 60 s; the mesh is "broken" if any in-range ordered pair has
 not been heard in the last 20 s, and recovery is the time until every
 in-range ordered pair hears each other steadily.
@@ -117,7 +124,7 @@ class Node:
         return self.rng.randrange(LISTEN_SKIP_N) == 0
 
 
-def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full'):
+def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full', loss=0.0, trace=None):
     cyc = NUM_NODES * SLOT + GUARD
     hears = [[i != j and (topology == 'full' or abs(i - j) == 1) for j in range(n)] for i in range(n)]
     base = rng.randrange(cyc)
@@ -138,7 +145,7 @@ def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full'):
             nodes[i].alive = [j == i or (j >= h and hears[i][j]) for j in range(n)]
         for i in range(h):
             nodes[i].alive = [j == i or (j < h and hears[i][j]) for j in range(n)]
-    elif scenario == 'depart0':
+    elif scenario in ('depart0', 'steady'):
         pass
     else:
         # t=0: one radio reboots (fresh state, random phase), or every radio
@@ -146,7 +153,8 @@ def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full'):
         fresh = {'reboot0': [0], 'reboot2': [2 % n], 'cold': list(range(n))}[scenario]
         for i in fresh:
             nodes[i] = Node(i, n, rng.randrange(cyc), ver, rng)
-    q, txlog = [], []
+    q, txlog, events = [], [], []
+    epochs0 = [nd.epoch for nd in nodes]
     silent = {0} if scenario == 'depart0' else set()
     for nd in nodes:
         if nd.id not in silent:
@@ -161,11 +169,13 @@ def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full'):
                 continue
             nd.timeouts(t)
             if nd.deaf_check(t):
+                events.append((t, 'reroll', nid, nd.epoch))
                 nd.gen += 1
                 heapq.heappush(q, (nd.next_tx(t), 0, nid, nd.gen))
                 continue
             heapq.heappush(q, (nd.next_tx(t), 0, nid, nd.gen))
             if nd.listen_only():
+                events.append((t, 'skip', nid))
                 continue
             txlog.append((t, t + AIRTIME, nid, nd.sync, t - nd.epoch, nd.mask()))
             heapq.heappush(q, (t + AIRTIME, 1, nid, len(txlog) - 1))
@@ -180,6 +190,8 @@ def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full'):
                 if any(k != info and txlog[k][0] < e and txlog[k][1] > s
                        and (txlog[k][2] == r.id or hears[r.id][txlog[k][2]]) for k in recent):
                     continue
+                if loss and rng.random() < loss:
+                    continue
                 r.timeouts(t)
                 r.last_rx_any = t
                 if nmask & (1 << r.id):
@@ -189,6 +201,7 @@ def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full'):
                     sender_cycle_num = cclock // r.cycle
                     new_epoch = s - (sid * SLOT + MARGIN) - sender_cycle_num * r.cycle
                     if new_epoch != r.epoch:
+                        events.append((t, 'adopt', r.id, new_epoch, sid))
                         r.epoch = new_epoch
                         r.gen += 1
                         heapq.heappush(q, (r.next_tx(t), 0, r.id, r.gen))
@@ -217,6 +230,9 @@ def trial(n, ver, rng, horizon=60000, scenario='reboot0', topology='full'):
             rec = max(rec, h[last_big + 1])
     if scenario == 'depart0':
         trial.final_sync = [nd.sync for nd in nodes if nd.id not in silent]
+    if trace is not None:
+        trace.update(txlog=txlog, events=events, heard={r.id: r.heard for r in nodes},
+                     epochs0=epochs0, epochs=[nd.epoch for nd in nodes], cycle=cyc)
     return broken, (None if broken else rec)
 
 
@@ -225,7 +241,7 @@ def main():
     ap.add_argument('--trials', type=int, default=1000)
     ap.add_argument('--nodes', type=int, nargs='+', default=[2, 4])
     ap.add_argument('--seed', type=int, default=1)
-    ap.add_argument('--scenario', default='reboot0', choices=['reboot0', 'reboot2', 'cold', 'split', 'depart0'])
+    ap.add_argument('--scenario', default='reboot0', choices=['reboot0', 'reboot2', 'cold', 'split', 'depart0', 'steady'])
     ap.add_argument('--topology', default='full', choices=['full', 'chain'])
     ap.add_argument('--versions', nargs='+', default=list(VERSIONS), choices=VERSIONS)
     a = ap.parse_args()
