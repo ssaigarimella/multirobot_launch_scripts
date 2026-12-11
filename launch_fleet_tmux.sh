@@ -9,6 +9,15 @@
 #     ./launch_fleet_tmux.sh ghost delta --bench   transport over bench LAN (default)
 #     ./launch_fleet_tmux.sh all
 #     ./launch_fleet_tmux.sh --headless ghost delta   no tabs, all detached
+#     ./launch_fleet_tmux.sh all --prowl-hooks --clearance=0.6 --geofence=7.15,2.45,7.6
+#                  PROWL flights (tabs only; refused with --headless):
+#                  --prowl-hooks       tab 5: external_status_enable:=true
+#                                      external_goal_enable:=true, and prowl_interfaces
+#                                      sourced in tab 5's shell (that package only)
+#                  --clearance=0.5|0.6 tab 5: collision_threshold = goal_threshold = X
+#                  --geofence=F,B,W    tabs 3 and 5: geofence_forward_m/behind_m/width_m,
+#                                      the same box to FIS and the planner
+#                  Without them every tab runs exactly as before.
 #     ./launch_fleet_tmux.sh attach ghost          re-attach drone's tab session
 #     ./launch_fleet_tmux.sh stop [all]            tear everything down
 #     ./launch_fleet_tmux.sh stop --mesh [drones]  restore WiFi first, THEN stop.
@@ -60,6 +69,34 @@ declare -A IPS=( [delta]=192.168.0.40 [buckshee]=192.168.0.60 \
                  [ghost]=192.168.0.50 [thunderstrike]=192.168.0.70 )
 declare -A IDS=( [delta]=1 [buckshee]=2 [ghost]=3 [thunderstrike]=4 )
 
+# ------------------------------------------------------------- PROWL flight flags
+# --prowl-hooks, --clearance=0.5|0.6, --geofence=F,B,W: opt-in, for the PROWL flights.
+# Parsed in the tab child (the parent forwards every flag to every tab); the parent checks
+# them too, so a bad value opens no windows. Without them no tab's command changes.
+PROWL_INTERFACES_SETUP=$CWS/prowl_ws/install/prowl_interfaces/share/prowl_interfaces/local_setup.bash
+# prints why one argument is refused, or nothing
+prowl_flag_refusal() {
+    case "$1" in
+        --clearance=0.5|--clearance=0.6) ;;
+        --clearance=*) echo "--clearance takes 0.5 or 0.6 (one number for collision_threshold and goal_threshold), got '${1#--clearance=}'" ;;
+        --clearance)   echo "--clearance needs a value: --clearance=0.5 or --clearance=0.6" ;;
+        --geofence=*)  geofence_refusal "${1#--geofence=}" ;;
+        --geofence)    echo "--geofence needs FORWARD,BEHIND,WIDTH in metres, e.g. --geofence=7.15,2.45,7.6" ;;
+    esac
+}
+geofence_refusal() {
+    local f b w extra v
+    IFS=, read -r f b w extra <<< "$1"
+    for v in "$f" "$b" "$w"; do
+        if ! [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ ]] || [ -n "$extra" ]; then
+            echo "--geofence takes three numbers FORWARD,BEHIND,WIDTH in metres, e.g. --geofence=7.15,2.45,7.6, got '$1'"
+            return
+        fi
+    done
+    awk -v f="$f" -v w="$w" 'BEGIN { exit !(f > 0 && w > 0) }' \
+        || echo "--geofence: FORWARD and WIDTH must be more than 0, got '$1'"
+}
+
 # ------------------------------------------------------------- tab child
 # --tab <drone> <n> [--debug] [--ekf2] [--drones=a,b,...]
 if [ "${1:-}" = "--tab" ]; then
@@ -67,6 +104,7 @@ if [ "${1:-}" = "--tab" ]; then
     source "$HERE/credentials.env"
     ID="${IDS[$DRONE]}"; IP="${IPS[$DRONE]}"
     DEBUG=false; POSE=cuvslam; CSV="$DRONE"; TRANSPORT=bench; FORCE=0; PLANNER=simple
+    HOOKS=0; CLEARANCE=""; GEOFENCE=""; WHY=""
     for a in "$@"; do case "$a" in
         --debug) DEBUG=true ;;
         --ekf2)  POSE=ekf2 ;;
@@ -75,7 +113,30 @@ if [ "${1:-}" = "--tab" ]; then
         --bench) TRANSPORT=bench ;;
         --force) FORCE=1 ;;
         --drones=*) CSV="${a#--drones=}" ;;
-    esac; done
+        --prowl-hooks) HOOKS=1 ;;
+        --clearance=*) [ -z "$CLEARANCE" ] || [ "$CLEARANCE" = "${a#--clearance=}" ] || WHY="--clearance given twice"
+                       CLEARANCE="${a#--clearance=}" ;;
+        --geofence=*)  [ -z "$GEOFENCE" ] || [ "$GEOFENCE" = "${a#--geofence=}" ] || WHY="--geofence given twice"
+                       GEOFENCE="${a#--geofence=}" ;;
+    esac
+    [ -n "$WHY" ] || WHY="$(prowl_flag_refusal "$a")"
+    done
+    # A bad PROWL flag stops every tab, not just 3 and 5: no part of that flight starts.
+    if [ -n "$WHY" ]; then
+        echo "=== $DRONE - Tab $N: REFUSED ==="
+        echo "$WHY"
+        read -rp "Press Enter to close this tab. "; exit 1
+    fi
+    # PROWL's additions: empty unless the flags are given, so the commands are unchanged.
+    GEO_ARGS=""; TAB5_ARGS=""; TAB5_SOURCE=""
+    if [ -n "$GEOFENCE" ]; then
+        IFS=, read -r GF GB GW <<< "$GEOFENCE"
+        GEO_ARGS=" geofence_forward_m:=$GF geofence_behind_m:=$GB geofence_width_m:=$GW"
+    fi
+    [ "$HOOKS" = 1 ] && TAB5_ARGS+=" external_status_enable:=true external_goal_enable:=true"
+    [ -n "$CLEARANCE" ] && TAB5_ARGS+=" collision_threshold:=$CLEARANCE goal_threshold:=$CLEARANCE"
+    TAB5_ARGS+="$GEO_ARGS"
+    [ "$HOOKS" = 1 ] && [ "$N" = 5 ] && TAB5_SOURCE=" && source $PROWL_INTERFACES_SETUP"
 
     case "$N" in
       1) LABEL="cuVSLAM + RealSense + nvblox"
@@ -87,11 +148,11 @@ if [ "${1:-}" = "--tab" ]; then
          # alignment yaml. The old fis.launch.py call used FIS's default +-10 m
          # box, so FIS only produced frontiers within 10 m of takeoff while the
          # planner allowed 35 m (and kept frontiers behind the launch line).
-         CMD="ros2 launch multi_drone_nvblox fis_stage.launch.py drone_id:=$ID alignment_yaml:=$YAML" ;;
+         CMD="ros2 launch multi_drone_nvblox fis_stage.launch.py drone_id:=$ID alignment_yaml:=$YAML$GEO_ARGS" ;;
       4) LABEL="Reactive Depth Guard"
          CMD="ros2 launch active_exploration reactive_guard.launch.py" ;;
       5) LABEL="Exploration Planner [$PLANNER] (team geofence)"
-         CMD="ros2 launch multi_drone_nvblox planner_stage.launch.py drone_id:=$ID alignment_yaml:=$YAML debug_skip_arm_check:=$DEBUG planner:=$PLANNER" ;;
+         CMD="ros2 launch multi_drone_nvblox planner_stage.launch.py drone_id:=$ID alignment_yaml:=$YAML debug_skip_arm_check:=$DEBUG planner:=$PLANNER$TAB5_ARGS" ;;
       6) LABEL="Shared mapper (2nd nvblox)"
          CMD="ros2 launch multi_drone_nvblox shared_mapper.launch.py own_depth_topic:=/camera0/depth/image_rect_raw own_camera_info_topic:=/camera0/depth/camera_info global_frame:=odom" ;;
       7) LABEL="Coordination (alignment + LoRa + keyframes)"
@@ -104,6 +165,10 @@ if [ "${1:-}" = "--tab" ]; then
     SESS="fleet_tab$N"
     echo "=== $DRONE (d$ID) - Tab $N: $LABEL ==="
     echo "(tmux '$SESS' on the drone - survives SSH drops; re-run to re-attach)"
+    case "$N" in
+        3) [ -n "$GEO_ARGS" ] && echo "PROWL flight:$GEO_ARGS" ;;
+        5) [ -n "$TAB5_ARGS" ] && echo "PROWL flight:$TAB5_ARGS${TAB5_SOURCE:+ (+ prowl_interfaces sourced)}" ;;
+    esac
     # TAB_DETACHED=1 (used by `up`): same tab, no prompt, no attach.
     [ "${TAB_DETACHED:-0}" = 1 ] || read -rp "Press Enter to launch... "
     LOGDIR=$WS/experiment_logs
@@ -157,7 +222,7 @@ if [ "${1:-}" = "--tab" ]; then
             REMOTE="mkdir -p $LOGDIR; tmux has-session -t $SESS 2>/dev/null || tmux new-session -d -x 220 -y 50 -s $SESS \"echo $JETSON_PASS | sudo -S -p '' env ROS_DOMAIN_ID=$ID bash $WS/src/multi_drone_nvblox/scripts/launch_bench_zenoh.sh $ID $IP$PEERS; exec bash\"; tmux pipe-pane -o -t $SESS \"cat >> $LOGDIR/pane_${SESS}_\$(date +%s).log\"; tmux attach-session -t $SESS"
         fi
     else
-        REMOTE="docker ps --format '{{.Names}}' | grep -qx $CONTAINER || docker start $CONTAINER >/dev/null 2>&1; sleep 1; mkdir -p $LOGDIR; tmux has-session -t $SESS 2>/dev/null || tmux new-session -d -x 220 -y 50 -s $SESS \"docker exec -it -u admin $CONTAINER bash -c 'source /opt/ros/humble/setup.bash && source $CWS/install/setup.bash && export ROS_DOMAIN_ID=$ID ROS_LOCALHOST_ONLY=0 && $CMD; ec=\\\$?; echo; echo ===== exited code \\\$ec - pane kept open, Ctrl-b d to detach =====; exec bash'\"; tmux pipe-pane -o -t $SESS \"cat >> $LOGDIR/pane_${SESS}_\$(date +%s).log\"; tmux attach-session -t $SESS"
+        REMOTE="docker ps --format '{{.Names}}' | grep -qx $CONTAINER || docker start $CONTAINER >/dev/null 2>&1; sleep 1; mkdir -p $LOGDIR; tmux has-session -t $SESS 2>/dev/null || tmux new-session -d -x 220 -y 50 -s $SESS \"docker exec -it -u admin $CONTAINER bash -c 'source /opt/ros/humble/setup.bash && source $CWS/install/setup.bash$TAB5_SOURCE && export ROS_DOMAIN_ID=$ID ROS_LOCALHOST_ONLY=0 && $CMD; ec=\\\$?; echo; echo ===== exited code \\\$ec - pane kept open, Ctrl-b d to detach =====; exec bash'\"; tmux pipe-pane -o -t $SESS \"cat >> $LOGDIR/pane_${SESS}_\$(date +%s).log\"; tmux attach-session -t $SESS"
     fi
 
     if [ "${TAB_DETACHED:-0}" = 1 ]; then
@@ -263,7 +328,7 @@ case "${1:-}" in
         exec "$HERE/fleet_ctl" stop "${SD[@]}"
         ;;
     -h|--help|help)
-        sed -n '2,30p' "$SCRIPT" | sed 's/^# \{0,1\}//'
+        sed -n '2,39p' "$SCRIPT" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
 esac
@@ -279,6 +344,19 @@ for a in "$@"; do
 done
 [ ${#DRONES[@]} -eq 0 ] && DRONES=(ghost delta)
 CSV=$(IFS=,; echo "${DRONES[*]}")
+
+for f in ${FLAGS[@]+"${FLAGS[@]}"}; do
+    case "$f" in --prowl-hooks|--clearance*|--geofence*)
+        if [ "$HEADLESS" = "1" ]; then
+            echo "$f is for the tab launch only: --headless hands over to fleet_ctl, which"
+            echo "does not pass it on, so the flight would run without it. Launch without"
+            echo "--headless for a PROWL flight."
+            exit 1
+        fi ;;
+    esac
+    WHY="$(prowl_flag_refusal "$f")"
+    [ -z "$WHY" ] || { echo "$WHY"; exit 1; }
+done
 
 if [ "$HEADLESS" = "1" ]; then
     exec "$HERE/fleet_ctl" start "${DRONES[@]}" --trust-prior ${FLAGS[@]+"${FLAGS[@]}"}
