@@ -233,6 +233,12 @@ def evaluate(drone, st, flying, extra):
             cells['1 cuVSLAM'] = ('wait', 'no camera frames')
         elif odom_hz < 10:
             cells['1 cuVSLAM'] = ('wait', 'cam %.0f Hz, cuVSLAM %.0f Hz' % (cam_hz, odom_hz))
+        elif g(ros, 'odom', 'jump'):
+            # red armed or not: PX4 is being fed this position (thunderstrike 2026-12-14)
+            j = g(ros, 'odom', 'jump')
+            cells['1 cuVSLAM'] = ('bad', 'TRACKING JUMPED %s m, %.0f s ago (%dx) - %s' % (
+                '%.1f' % j['step'] if j.get('step', 0) < 9999 else '>9999', j.get('age') or 0, j.get('n') or 1,
+                'VISION POSITION IS WRONG' if armed else 'do not fly, restart tab 1'))
         elif pos and not armed and (abs(pos[0]) + abs(pos[1]) > INIT_MAX_POS or abs(pos[2]) > INIT_MAX_Z):
             cells['1 cuVSLAM'] = ('bad', 'BAD INIT |p|=%.1f m - restart tab 1' % (abs(pos[0]) + abs(pos[1])))
         else:
@@ -310,7 +316,17 @@ def evaluate(drone, st, flying, extra):
             cells[c] = v
     need = ['Link', 'Devices', '1 cuVSLAM', '2 PX4 link', '3 FIS', '4 Guard', '5 Planner',
             '6 Shared map', '7 Coord+LoRa', 'Preflight']
-    if multi:
+    if extra.get('manual'):
+        # hand-flown in Position mode: camera + cuVSLAM and the PX4 link are the
+        # whole flight-critical stack; tabs 3-7 are the autonomy and stay off
+        need = ['Link', 'Devices', '1 cuVSLAM', '2 PX4 link']
+        for n in (3, 4, 5, 6, 7):
+            c = '%d %s' % (n, TAB_NAME[n])
+            if cells[c][0] == 'off':
+                cells[c] = ('off', 'off (manual)')
+        if not pf:
+            cells['Preflight'] = ('off', 'not run (manual)')
+    if multi and not extra.get('manual'):
         need.append('8 Zenoh')
     if extra.get('want_record'):
         need.append('Recording')
@@ -595,6 +611,10 @@ class BringUp(threading.Thread):
                     'if it is, power-cycle it')
         # ---- tab 1: camera + cuVSLAM, with the bad-init check ----
         self.ensure_tab1(6)
+        if self.opts.get('manual'):
+            self.ev('manual flight: tabs 3-7 and preflight not started')
+            self._record()
+            return
         # ---- tabs 3..7 ----
         for n in (3, 4, 5, 6, 7):
             if self.cancel:
@@ -636,6 +656,10 @@ class BringUp(threading.Thread):
         self.c.set_extra(d, 'preflight', res)
         self.c.clear_stage(d, 'Preflight')
         self.ev('preflight %s' % res[1])
+        self._record()
+
+    def _record(self):
+        d = self.d
         # ---- recording (optional) ----
         run = self.opts.get('record_run')
         if run:
@@ -709,6 +733,9 @@ class Console:
         self.mg = tk.BooleanVar(value=os.path.exists(MG_FLAG))
         self.mg.trace_add('write', lambda *_: self.save_mg())
         ttk.Checkbutton(top, text='MG experiment', variable=self.mg).pack(side='left', padx=6)
+        # hand-flown (Position mode): bring up only tab 1 (camera + cuVSLAM) and tab 2 (PX4 link)
+        self.manual = tk.BooleanVar(value=False)
+        ttk.Checkbutton(top, text='manual flight (tabs 1-2)', variable=self.manual).pack(side='left', padx=6)
         bar = ttk.Frame(self.root, padding=(6, 0))
         bar.pack(fill='x')
         for text, fn in (('BRING UP', self.bring_up), ('Stop', self.stop), ('Preflight', self.preflight),
@@ -777,7 +804,7 @@ class Console:
 
     def opts(self):
         o = dict(planner=self.planner.get(), debug=self.debug.get(), profile=self.rec_profile(),
-                 frontiers=self.frontiers.get())
+                 frontiers=self.frontiers.get(), manual=self.manual.get())
         if self.rec.get():
             o['record_run'] = self.run_name.get().strip()
         return o
@@ -799,7 +826,18 @@ class Console:
                 (ready if ok else notready).append((d, cells['READY'][1]))
         unrec = [d for d in FLEET if g(self.links[d].status(), 'ros', 'px4', 'armed')
                  and not g(self.links[d].status(), 'host', 'recording')]
-        if unrec:
+        jumped = {d: g(self.links[d].status(), 'ros', 'odom', 'jump') for d in FLEET}
+        jumped = {d: j for d, j in jumped.items() if j}
+        seen = getattr(self, '_jumps_seen', {})
+        for d, j in jumped.items():
+            if not seen.get(d):
+                self.log('%s: cuVSLAM TRACKING JUMPED %.1f m - the vision position PX4 gets is wrong' % (d, j.get('step', 0)))
+                self.root.bell()
+        self._jumps_seen = {d: j.get('n', 0) for d, j in jumped.items()}
+        if jumped:
+            self.banner.config(text='cuVSLAM TRACKING JUMPED: %s  -  DO NOT FLY / LAND' % ', '.join(sorted(jumped)),
+                               bg=COLOR['bad'], fg='white')
+        elif unrec:
             self.banner.config(text='ARMED WITHOUT RECORDING: %s  -  press Start recording' % ', '.join(unrec),
                                bg=COLOR['bad'], fg='white')
             if not getattr(self, '_unrec_logged', False):
@@ -831,6 +869,7 @@ class Console:
                     continue
                 self.extra[d].pop('preflight', None)
                 self.extra[d]['want_record'] = bool(o.get('record_run'))
+                self.extra[d]['manual'] = bool(o.get('manual'))
                 w = BringUp(self, d, drones, o)
                 self.workers[d] = w
             w.start()

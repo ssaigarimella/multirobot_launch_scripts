@@ -109,6 +109,32 @@ class TestEvaluate(unittest.TestCase):
         cells, _ = fc.evaluate('ghost', s, ALL, PF)
         self.assertEqual(cells['1 cuVSLAM'][0], 'ok')
 
+    def test_tracker_jump_is_red_on_the_ground(self):
+        s = healthy()
+        s['ros']['odom']['jump'] = {'n': 3, 'step': 4.15, 'age': 2.0}
+        cells, ready = fc.evaluate('ghost', s, ALL, PF)
+        self.assertEqual(cells['1 cuVSLAM'][0], 'bad')
+        self.assertIn('TRACKING JUMPED 4.2 m', cells['1 cuVSLAM'][1])
+        self.assertIn('restart tab 1', cells['1 cuVSLAM'][1])
+        self.assertFalse(ready)
+
+    def test_tracker_jump_is_red_when_armed(self):
+        # thunderstrike 2026-12-14: armed, 30 Hz, position (-112, 27, 118), cell was green
+        s = healthy()
+        s['ros']['odom'].update(pos=[-112.4, 27.3, 118.2], jump={'n': 38, 'step': 91.5, 'age': 1.0})
+        s['ros']['px4']['armed'] = True
+        cells, ready = fc.evaluate('ghost', s, ALL, PF)
+        self.assertEqual(cells['1 cuVSLAM'][0], 'bad')
+        self.assertIn('VISION POSITION IS WRONG', cells['1 cuVSLAM'][1])
+        self.assertFalse(ready)
+
+    def test_tracker_jump_is_red_in_manual_flight(self):
+        s = healthy()
+        s['ros']['odom']['jump'] = {'n': 1, 'step': 0.33, 'age': 0.5}
+        cells, ready = fc.evaluate('ghost', s, ALL, dict(PF, manual=True))
+        self.assertEqual(cells['1 cuVSLAM'][0], 'bad')
+        self.assertFalse(ready)
+
     def test_no_px4_data(self):
         s = healthy()
         s['ros']['px4'] = {'hz': 0.0, 'age': None}

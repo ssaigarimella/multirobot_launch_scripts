@@ -40,6 +40,16 @@ except ImportError:
     MDN_OK = False
 
 VID = int(os.environ.get('ROS_DOMAIN_ID', '0'))
+
+# A tracker jump: two consecutive cuVSLAM poses further apart than the vehicle
+# can fly between them. thunderstrike 2026-12-14: the tracker ran off at 10 to
+# 300 m/s on the ground at motor start (steps of 0.3 to 90 m per frame), went
+# on publishing at 30 Hz and the console stayed green. Both limits must be
+# passed, so that dropped probe messages in fast flight are not called a jump.
+JUMP_STEP = 0.2          # m between two consecutive poses
+JUMP_SPEED = 6.0         # m/s implied by that step (pose stamps)
+JUMP_GRACE_S = 10.0      # after the stream starts: the bring-up's own tracker resets
+STREAM_GAP_S = 2.0       # silence that means the tracker was restarted
 FLEET_IDS = [1, 2, 3, 4]
 
 # ros2 launch file of each tab: "is the tab's process up" = its launch is alive
@@ -83,6 +93,9 @@ class Probe(Node):
                                       'planner', 'selfmap', 'shared', 'peers', 'link',
                                       'align')}
         self.pos = None
+        self.o_prev = None       # last pose (stamp, x, y, z)
+        self.o_start = None      # when this odometry stream started (monotonic)
+        self.jump = None         # tracker jumps on this stream: n, largest step, time of the last
         self.level = None        # odom_correction's latched status (source, pitch, roll)
         self.fis_src = None      # the map service the frontier finder reads right now
         self.px4 = {}
@@ -126,9 +139,28 @@ class Probe(Node):
 
     # ---- callbacks: keep only what the console shows ----
     def _odom(self, m):
+        now, last = time.monotonic(), self.f['odom'].last
         self.f['odom'].tick()
         p = m.pose.pose.position
-        self.pos = (round(p.x, 2), round(p.y, 2), round(p.z, 2))
+        st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+        if last is None or now - last > STREAM_GAP_S:
+            # tracker (re)started: a restart of tab 1 is what clears a jump
+            self.o_start, self.o_prev, self.jump = now, None, None
+        finite = all(math.isfinite(v) for v in (p.x, p.y, p.z))
+        if self.o_prev is not None and now - self.o_start > JUMP_GRACE_S:
+            if finite:
+                dt = st - self.o_prev[0]
+                step = math.dist((p.x, p.y, p.z), self.o_prev[1:])
+                jumped = step > JUMP_STEP and step / (dt if dt > 0 else 1 / 30.0) > JUMP_SPEED
+            else:
+                step, jumped = 9999.0, True
+            if jumped:
+                j = self.jump or dict(n=0, step=0.0)
+                j.update(n=j['n'] + 1, step=max(j['step'], step), t=now)
+                self.jump = j
+        if finite:
+            self.o_prev = (st, p.x, p.y, p.z)
+            self.pos = (round(p.x, 2), round(p.y, 2), round(p.z, 2))
 
     def _level(self, m):
         try:
@@ -211,7 +243,10 @@ class Probe(Node):
             self.fis_src = None
         rec = dict(
             t=round(time.time(), 1), vid=VID,
-            odom=dict(hz=self.f['odom'].hz(), age=self.f['odom'].age(), pos=self.pos),
+            odom=dict(hz=self.f['odom'].hz(), age=self.f['odom'].age(), pos=self.pos,
+                      jump=None if not self.jump else dict(
+                          n=self.jump['n'], step=round(min(self.jump['step'], 9999.0), 2),
+                          age=round(time.monotonic() - self.jump['t'], 1))),
             level=dict(hz=self.f['olevel'].hz(), **(self.level or {})),
             cam=dict(hz=self.f['cam'].hz(), age=self.f['cam'].age()),
             px4=dict(hz=self.f['px4'].hz(), age=self.f['px4'].age(), **self.px4),
